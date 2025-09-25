@@ -1,0 +1,56 @@
+# https://www.baeldung.com/ops/kafka-docker-setup
+version: '3.8'
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.4
+    container_name: zookeeper
+    hostname: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - kafka-net
+
+  kafka-broker-1:
+    image: confluentinc/cp-kafka:7.4.4
+    container_name: kafka-broker-1
+    hostname: kafka-broker-1
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      # указываем брокеру, где найти zookeeper для координации кластера
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # Критически важный параметр. Тут по порядку заданы:
+      # адрес для соединений между контейнерами в докере
+      # для внутренней коммуникации между брокерами (на случай кластера)
+      # для подключения клиентов, запущенных на хосте
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-1:9092,PLAINTEXT_HOST://localhost:29092
+      # Сопоставляем имена слушателей с протоколами безопасности.
+      # Существуют следующие протоколы:
+      # PLAINTEXT - простой текст без шифрования и аутентификации. Используем в тестовых средах или защищенных внутренних сетях
+      # SSL - использует TLS/SSL для шифрования данных. Используем для обмена в публичных сетях
+      # SASL_PLAINTEXT - добавляет аутентификацию (например, по логину и паролю) без шифрования трафика.
+      # SASL_SSL - комбинирует аутентификацию и шифрование, обеспечивая максимальную безопасность
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # задаем коэффициент репликаций для внутренних топиков (тем)
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      # Отключаем KRaft для примера с ZooKeeper
+      KAFKA_KRAFT_ENABLED: "false"
+    networks:
+      - kafka-net
+
+networks:
+  kafka-net:
+    driver: bridge
+
+# дальше создаю тестовый топик
+# docker exec -it kafka-broker-1 kafka-topics --bootstrap-server localhost:9092 --create --topic test-topic --partitions 1 --replication-factor 1
+# убедимся, что топик создан
+# docker exec -it kafka-broker-1 kafka-topics --bootstrap-server localhost:9092 --list
